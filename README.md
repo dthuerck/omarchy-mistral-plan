@@ -1,5 +1,13 @@
 # Mistral plan and spend for Omarchy
 
+> **Fork — `dthuerck.mistral-plan`.** This copy of
+> [jeesondk/omarchy-mistral-plan](https://github.com/jeesondk/omarchy-mistral-plan)
+> adds the plan's **weekly window** as its own row and shares the monthly pools
+> on the panel's **Monthly** row (the API pool rides it as a tick), where
+> upstream shows flat "Vibe"/"API" meters. It keeps its own state in
+> `~/.local/state/omarchy/mistral-plan-fork/`. Only one of the two plugins
+> should be enabled at a time: both patch the same `vibe.json` record.
+
 An [Omarchy](https://omarchy.org) shell plugin that adds your Mistral plan, Vibe
 budget and API budget to the Agents panel, next to Claude Code, OpenRouter and
 the rest. Omarchy's built-in Mistral Vibe section only shows local stats.

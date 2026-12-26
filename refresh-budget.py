@@ -50,7 +50,7 @@ def state_home():
 
 
 def budget_path():
-  return state_home() / "omarchy" / "mistral-plan" / "budget.json"
+  return state_home() / "omarchy" / "mistral-plan-fork" / "budget.json"
 
 
 def vibe_home():
@@ -213,8 +213,28 @@ def read_pool(detail):
   return used, total, currency, reset
 
 
-def meter(title, pool):
-  return {"label": f"{title} budget", "title": title, "percent": pool[0] / 100, "resetsAt": pool[3]}
+def read_window(pool, name):
+  """One named window of a budget pool as (used %, reset), or None.
+
+  The pool's windows array names each allowance's clock. A window may carry
+  only a percentage (the weekly window has no money amount), so this reads
+  less than read_pool() does.
+  """
+  windows = pool.get("windows") if isinstance(pool, dict) else None
+  if not isinstance(windows, list):
+    return None
+  for window in windows:
+    if not isinstance(window, dict) or window.get("name") != name:
+      continue
+    used, reset = number(window.get("usage_percentage")), window.get("resets_at")
+    if used is None or not isinstance(reset, str):
+      return None
+    try:
+      datetime.fromisoformat(reset)
+    except ValueError:
+      return None
+    return used, reset
+  return None
 
 
 def build_patch(budget, subscription, now_ms):
@@ -223,21 +243,31 @@ def build_patch(budget, subscription, now_ms):
   A plan includes a monthly Vibe Code pool and a smaller API pool, each consumed
   first. Pay-as-you-go credits pay for anything past them, but the API only says
   whether PAYG is on, not what it has cost: usage_percentage is documented as 0-100.
-  The Vibe pool gets the balance block, as the panel only has one per agent; the API
-  pool gets a meter.
+  The Vibe pool gets the balance block, as the panel only has one per agent.
+
+  The panel titles a limit row from its label ("Weekly", "Monthly") and attaches
+  a pool titled "<name> Monthly" to the Monthly row as a tick, the way Claude's
+  model-scoped allowances ride their window. So the weekly window, when the plan
+  has one, gets a row of its own, and the monthly pools share the Monthly row,
+  the API pool as a tick on it.
   """
   if not isinstance(budget, dict):
     return None
-  vibe = read_pool(budget.get("vibe_budget"))
+  vibe_pool = budget.get("vibe_budget")
+  vibe = read_pool(vibe_pool)
   if vibe is None:
     return None
-  used, total, currency, _ = vibe
+  used, total, currency, reset = vibe
   spent = total * used / 100
 
-  limits = [meter("Vibe", vibe)]
+  limits = []
+  week = read_window(vibe_pool, "week")
+  if week is not None:
+    limits.append({"label": "Vibe weekly budget", "percent": week[0] / 100, "resetsAt": week[1]})
+  limits.append({"label": "Vibe monthly budget", "percent": used / 100, "resetsAt": reset})
   api = read_pool(budget.get("api_budget"))
   if api is not None:
-    limits.append(meter("API", api))
+    limits.append({"label": "API monthly budget", "title": "API Monthly", "percent": api[0] / 100, "resetsAt": api[3]})
 
   patch = {
     "ready": True,

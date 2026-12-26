@@ -2,10 +2,13 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 
-// No UI of its own. refresh-budget.py saves Mistral's budget as a ready-made
-// patch; this keeps it applied to the Vibe record the Agents panel draws, because
-// Omarchy's collector rewrites that record without one on every refresh. Disabling
-// the plugin undoes it: the next collector run writes a clean record.
+// Fork of io.github.jeesondk.mistral-plan (dthuerck.mistral-plan): adds the
+// weekly window as its own row and shares the monthly pools on the panel's
+// Monthly row. No UI of its own. refresh-budget.py saves Mistral's budget as a
+// ready-made patch; this keeps it applied to the Vibe record the Agents panel
+// draws, because Omarchy's collector rewrites that record without one on every
+// refresh. Disabling the plugin undoes it: the next collector run writes a
+// clean record.
 Item {
   id: root
 
@@ -44,7 +47,7 @@ Item {
 
   FileView {
     id: patchFile
-    path: root.stateDir + "/omarchy/mistral-plan/budget.json"
+    path: root.stateDir + "/omarchy/mistral-plan-fork/budget.json"
     watchChanges: true
     printErrors: false
     onFileChanged: reload()
