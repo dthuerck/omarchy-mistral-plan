@@ -1,11 +1,11 @@
 {
   "schemaVersion": 1,
-  "id": "dthuerck.mistral-plan",
+  "id": "io.github.jeesondk.mistral-plan",
   "name": "Mistral plan and spend",
-  "version": "2.7.0",
-  "author": "jeesondk, fork by dthuerck",
+  "version": "2.3.0",
+  "author": "jeesondk",
   "license": "MIT",
-  "description": "Fork of io.github.jeesondk.mistral-plan: shows your Mistral plan, the weekly and monthly Vibe windows, spend, and local session stats in the Agents panel, checking api.mistral.ai every 15 minutes with Mistral Vibe's sign-in.",
+  "description": "Shows your Mistral plan, weekly and monthly Vibe windows, API credit and spend in the Agents panel, checking api.mistral.ai every 15 minutes with Mistral Vibe's sign-in.",
   "kinds": ["service"],
   "keepLoaded": true,
   "entryPoints": {

@@ -51,7 +51,7 @@ def state_home():
 
 
 def budget_path():
-  return state_home() / "omarchy" / "mistral-plan-fork" / "budget.json"
+  return state_home() / "omarchy" / "mistral-plan" / "budget.json"
 
 
 def vibe_home():
@@ -215,12 +215,7 @@ def read_pool(detail):
 
 
 def read_window(pool, name):
-  """One named window of a budget pool as (used %, reset), or None.
-
-  The pool's windows array names each allowance's clock. A window may carry
-  only a percentage (the weekly window has no money amount), so this reads
-  less than read_pool() does.
-  """
+  """One named window of a budget pool as (used %, reset), or None."""
   windows = pool.get("windows") if isinstance(pool, dict) else None
   if not isinstance(windows, list):
     return None
@@ -244,18 +239,8 @@ def build_patch(budget, subscription, now_ms):
   A plan includes a monthly Vibe Code pool and a smaller API pool, each consumed
   first. Pay-as-you-go credits pay for anything past them, but the API only says
   whether PAYG is on, not what it has cost: usage_percentage is documented as 0-100.
-  The Vibe pool gets the balance block, as the panel only has one per agent.
-
-  The panel titles a limit row from its label ("Weekly", "Monthly"). The
-  weekly window, when the plan has one, gets a row of its own next to the
-  Vibe month pool's Monthly row.
-
-  The panel has one balance slot per agent, and its title is hardcoded in the
-  panel itself. The slot goes to the API pool, so the money row shows the API
-  credit; the API pool leaves the limit rows, which also keeps the Weekly and
-  Monthly meters the same kind of bar (a scoped API tick on the Monthly row
-  used to render 2.5x taller than the track). Without an API pool the balance
-  falls back to the Vibe pool.
+  The weekly window gets its own row; the balance slot shows the API credit
+  (falls back to the Vibe pool without one).
   """
   if not isinstance(budget, dict):
     return None
@@ -282,8 +267,7 @@ def build_patch(budget, subscription, now_ms):
     "balance": {
       "remaining": round(max(0.0, b_total - b_spent), 2),
       "funded": round(b_total, 2),
-      # Sub-cent precision: the panel clone's hover tooltip shows this figure,
-      # and tiny usages would round to 0.00 at two decimals.
+      # Sub-cent precision for the panel's hover tooltip.
       "spent": round(b_spent, 6),
       "currency": b_currency,
     },
@@ -291,8 +275,7 @@ def build_patch(budget, subscription, now_ms):
 
   name = subscription.get("plan_name") if isinstance(subscription, dict) else None
   if isinstance(name, str) and PLAN_NAME.fullmatch(name.strip()):
-    # The same plan names Omarchy's own collector maps from Vibe's whoami
-    # cache: the chat plan internally called INDIVIDUAL is sold as Pro.
+    # INDIVIDUAL is the internal name of the chat plan sold as Pro.
     plan = {"FREE": "Free", "INDIVIDUAL": "Pro", "EDU": "Student", "TEAM": "Team"}.get(
       name.strip().upper(), name.strip().capitalize()
     )
@@ -327,17 +310,9 @@ def forget():
 
 
 # --------------------------------------------------------------- local stats
-
-# Omarchy's own Vibe collector counts a session only when the session's model
-# alias resolves through Vibe's config.toml to Mistral's API. Current Vibe
-# names models (mistral-5-0-flash) that an older or minimal config never
-# declares, so those sessions count for no one and the panel shows zero local
-# stats. The fix runs the same collector against a shadow Vibe home: the real
-# logs and sign-in cache by symlink, and a config that additionally declares
-# the Mistral-published models from Vibe's own cached model catalog. The real
-# config.toml is never touched, and models the catalog attributes to other
-# publishers (zai, deepseek) stay undeclared, so their sessions still count
-# nowhere here.
+# Run Omarchy's collector against a shadow Vibe home (real logs by symlink,
+# config declaring the catalog's Mistral models) so sessions on models a
+# minimal config never declares still count. The real config.toml is untouched.
 
 BILLING_KEYS = ("limits", "limitsFetchedAt", "limitsStale", "balance", "tierLabel", "ready")
 
@@ -399,11 +374,7 @@ def declared_model_aliases(config_text):
 
 
 def shadow_config_text(real_text, models):
-  """The real config plus [models] tables for catalog models it never declared.
-
-  Returns None when the result would not parse, so a weird real config can
-  never break the stats run worse than leaving it unfixed.
-  """
+  """Real config plus [models] tables for undeclared catalog models, or None if unparseable."""
   declared = declared_model_aliases(real_text)
   if declared is None:
     return None
@@ -453,8 +424,7 @@ def shadow_home():
 
 
 def collect_stats():
-  """Omarchy's Vibe collector record, run against the shadow home so sessions
-  on catalog models count. None when the collector can't be run."""
+  """The collector's record via the shadow home, or None when it can't run."""
   shadow = shadow_home()
   if shadow is None:
     return None
@@ -483,10 +453,7 @@ def collect_stats():
 
 
 def stats_only_patch(stats, now_ms):
-  """A patch carrying local stats alone, with the billing figures cleared.
-
-  limitsFetchedAt stays fresh so the panel's re-apply guard keeps working.
-  """
+  """Stats alone, billing figures cleared; fresh limitsFetchedAt for the panel's re-apply guard."""
   patch = dict(stats)
   patch.update({"limits": [], "limitsFetchedAt": now_ms, "limitsStale": False})
   patch.pop("balance", None)
