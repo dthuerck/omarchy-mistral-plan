@@ -96,6 +96,10 @@ class BuildPatch(unittest.TestCase):
       {"remaining": 180.0, "funded": 300.0, "spent": 120.0, "currency": "EUR"},
     )
 
+  def test_spent_keeps_sub_cent_precision_for_the_hover_tooltip(self):
+    balance = build(vibe(), api(usage_percentage=0.00006, initial_budget=12.7415))["balance"]
+    self.assertEqual(balance["spent"], 0.000008)
+
   def test_full_pool_leaves_nothing_remaining(self):
     balance = build(vibe(usage_percentage=100.0))["balance"]
     self.assertEqual((balance["remaining"], balance["spent"]), (0.0, 300.0))

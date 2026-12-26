@@ -282,7 +282,9 @@ def build_patch(budget, subscription, now_ms):
     "balance": {
       "remaining": round(max(0.0, b_total - b_spent), 2),
       "funded": round(b_total, 2),
-      "spent": round(b_spent, 2),
+      # Sub-cent precision: the panel clone's hover tooltip shows this figure,
+      # and tiny usages would round to 0.00 at two decimals.
+      "spent": round(b_spent, 6),
       "currency": b_currency,
     },
   }

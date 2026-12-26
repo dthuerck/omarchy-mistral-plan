@@ -26,6 +26,24 @@
 > The plan label follows Omarchy's own collector mapping: the chat plan Mistral
 > internally calls `INDIVIDUAL` is shown as **Pro**, not "Individual".
 
+## Panel clone (dthuerck.agents)
+
+The record cannot rename the balance row or add a hover tooltip — both live in
+the panel's QML. Those two are patched in a clone of the built-in panel:
+
+- `omarchy plugin clone omarchy.agents` → `~/.config/omarchy/plugins/dthuerck.agents`
+  (the shell routes the Super+Ctrl+X binding to the clone via `clonedFrom`)
+- `agents-panel.patch` renames the row to **API credit** and adds a hover
+  tooltip showing the EUR usage ("€X of €Y API credit used"); the fork writes
+  `balance.spent` at 6-decimal precision so tiny usages stay visible
+- `apply-panel-clone.sh` re-applies everything after a re-clone, including the
+  cross-plugin imports (`../panels/elsewhen/Model.js`, `../panels/tailscale`)
+  that `omarchy plugin clone` does not copy and without which the clone fails
+  to load
+
+**Trade-off:** the cloned panel is frozen at today's upstream version — panel
+updates arrive only by re-cloning and re-running `apply-panel-clone.sh`.
+
 An [Omarchy](https://omarchy.org) shell plugin that adds your Mistral plan, Vibe
 budget and API budget to the Agents panel, next to Claude Code, OpenRouter and
 the rest. Omarchy's built-in Mistral Vibe section only shows local stats.
