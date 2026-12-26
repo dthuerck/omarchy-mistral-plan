@@ -16,6 +16,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import tomllib
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -314,27 +315,210 @@ def forget():
     print(f"mistral-plan: could not refresh the panel: {error}", file=sys.stderr)
 
 
+# --------------------------------------------------------------- local stats
+
+# Omarchy's own Vibe collector counts a session only when the session's model
+# alias resolves through Vibe's config.toml to Mistral's API. Current Vibe
+# names models (mistral-5-0-flash) that an older or minimal config never
+# declares, so those sessions count for no one and the panel shows zero local
+# stats. The fix runs the same collector against a shadow Vibe home: the real
+# logs and sign-in cache by symlink, and a config that additionally declares
+# the Mistral-published models from Vibe's own cached model catalog. The real
+# config.toml is never touched, and models the catalog attributes to other
+# publishers (zai, deepseek) stay undeclared, so their sessions still count
+# nowhere here.
+
+BILLING_KEYS = ("limits", "limitsFetchedAt", "limitsStale", "balance", "tierLabel", "ready")
+
+
+def read_json_file(path):
+  try:
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
+  except (OSError, ValueError, UnicodeDecodeError):
+    return None
+  return data if isinstance(data, dict) else None
+
+
+def catalog_mistral_models():
+  """(id, aliases) of the Mistral-published models in Vibe's catalog cache."""
+  cache = read_json_file(vibe_home() / "model_catalog_cache.json")
+  if not cache:
+    return []
+  newest = None
+  for entry in cache.values():
+    if not isinstance(entry, dict):
+      continue
+    stored = entry.get("stored_at_timestamp")
+    payload = entry.get("payload")
+    if isinstance(stored, bool) or not isinstance(stored, (int, float)) or not isinstance(payload, dict):
+      continue
+    if newest is None or stored > newest[0]:
+      newest = (stored, payload)
+  if newest is None:
+    return []
+  models = newest[1].get("models")
+  out = []
+  for model in models if isinstance(models, list) else []:
+    if not isinstance(model, dict) or model.get("publisher") != "mistral":
+      continue
+    mid = model.get("id")
+    if not isinstance(mid, str) or not mid:
+      continue
+    aliases = [a for a in model.get("aliases") or [] if isinstance(a, str) and a]
+    out.append((mid, aliases))
+  return out
+
+
+def declared_model_aliases(config_text):
+  """The model aliases a config text already declares, or None when unparseable."""
+  try:
+    config = tomllib.loads(config_text)
+  except tomllib.TOMLDecodeError:
+    return None
+  models = config.get("models")
+  aliases = set(models.keys()) if isinstance(models, dict) else set()
+  entries = list(models.values()) if isinstance(models, dict) else models if isinstance(models, list) else []
+  for entry in entries:
+    if isinstance(entry, dict):
+      for key in ("alias", "name"):
+        value = entry.get(key)
+        if isinstance(value, str):
+          aliases.add(value)
+  return aliases
+
+
+def shadow_config_text(real_text, models):
+  """The real config plus [models] tables for catalog models it never declared.
+
+  Returns None when the result would not parse, so a weird real config can
+  never break the stats run worse than leaving it unfixed.
+  """
+  declared = declared_model_aliases(real_text)
+  if declared is None:
+    return None
+  extra = []
+  for mid, aliases in models:
+    for alias in [mid, *aliases]:
+      if alias in declared or any(c in alias for c in '"\\\n'):
+        continue
+      declared.add(alias)
+      extra.append(f'[models."{alias}"]\nalias = "{alias}"\nname = "{mid}"\nprovider = "mistral"\n')
+  if not extra:
+    return real_text
+  text = real_text.rstrip() + "\n\n" + "\n".join(extra)
+  try:
+    tomllib.loads(text)
+  except tomllib.TOMLDecodeError:
+    return None
+  return text
+
+
+def shadow_home():
+  """The shadow Vibe home the stats run uses, or None when it can't be built."""
+  home = vibe_home()
+  try:
+    real_text = (home / "config.toml").read_text(encoding="utf-8")
+  except (OSError, UnicodeDecodeError):
+    real_text = ""
+  text = shadow_config_text(real_text, catalog_mistral_models())
+  if text is None:
+    return None
+  shadow = budget_path().parent / "vibe-home"
+  shadow.mkdir(parents=True, exist_ok=True)
+  for name, target in (("logs", home / "logs"), ("whoami_cache.json", home / "whoami_cache.json")):
+    link = shadow / name
+    if link.is_symlink():
+      if os.readlink(link) == str(target):
+        continue
+      link.unlink()
+    elif link.exists():
+      continue
+    if target.exists():
+      link.symlink_to(target)
+  tmp = shadow / ".config.toml.tmp"
+  tmp.write_text(text, encoding="utf-8")
+  os.replace(tmp, shadow / "config.toml")
+  return shadow
+
+
+def collect_stats():
+  """Omarchy's Vibe collector record, run against the shadow home so sessions
+  on catalog models count. None when the collector can't be run."""
+  shadow = shadow_home()
+  if shadow is None:
+    return None
+  collector = os.path.join(os.environ.get("OMARCHY_PATH", "/usr/share/omarchy"), "bin", "omarchy-agent-usage-vibe")
+  if not os.path.isfile(collector):
+    collector = shutil.which("omarchy-agent-usage-vibe") or collector
+  try:
+    result = subprocess.run(
+      [collector],
+      env={**os.environ, "VIBE_HOME": str(shadow)},
+      stdout=subprocess.PIPE,
+      stderr=subprocess.PIPE,
+      timeout=180,
+    )
+  except (OSError, subprocess.TimeoutExpired) as error:
+    print(f"mistral-plan: stats collector failed: {type(error).__name__}", file=sys.stderr)
+    return None
+  if result.returncode != 0:
+    print(f"mistral-plan: stats collector exited {result.returncode}", file=sys.stderr)
+    return None
+  try:
+    record = json.loads(result.stdout)
+  except ValueError:
+    return None
+  return record if isinstance(record, dict) else None
+
+
+def stats_only_patch(stats, now_ms):
+  """A patch carrying local stats alone, with the billing figures cleared.
+
+  limitsFetchedAt stays fresh so the panel's re-apply guard keeps working.
+  """
+  patch = dict(stats)
+  patch.update({"limits": [], "limitsFetchedAt": now_ms, "limitsStale": False})
+  patch.pop("balance", None)
+  return patch
+
+
 def main():
+  stats = collect_stats()
+  now_ms = int(time.time() * 1000)
   try:
     budget, subscription = read_billing()
   except (Refused, VibeUnusable) as error:
     print(f"mistral-plan: {error}", file=sys.stderr)
     forget()
+    if stats:
+      # The sign-in is refused, but local sessions are still real: keep the
+      # stats on the panel with the billing figures cleared.
+      save(stats_only_patch(stats, now_ms))
     return 0
   except SignedOut as error:
     # A keyring still locked at login reads the same, so look again soon.
     print(f"mistral-plan: Vibe's sign-in is {error}; run vibe --setup if this persists", file=sys.stderr)
     forget()
+    if stats:
+      save(stats_only_patch(stats, now_ms))
     return 1
   except (OSError, ValueError) as error:
     print(f"mistral-plan: budget unavailable: {type(error).__name__}", file=sys.stderr)
+    # Keep the last good billing figures and refresh the stats around them.
+    previous = read_json_file(budget_path()) or {}
+    patch = dict(stats) if stats else {}
+    for key in BILLING_KEYS:
+      if key in previous:
+        patch[key] = previous[key]
+    if patch:
+      save(patch)
     return 1
 
-  patch = build_patch(budget, subscription, int(time.time() * 1000))
+  patch = build_patch(budget, subscription, now_ms)
   if patch is None:
     print("mistral-plan: budget answer was not recognisable", file=sys.stderr)
     return 1
-  save(patch)
+  save({**(stats or {}), **patch})
   return 0
 
 

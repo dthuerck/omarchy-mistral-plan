@@ -6,7 +6,9 @@ import importlib.util
 import json
 import http.server
 import subprocess
+import tempfile
 import threading
+import tomllib
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -122,6 +124,96 @@ class BuildPatch(unittest.TestCase):
 
   def test_non_object_answer_is_rejected(self):
     self.assertIsNone(plugin.build_patch([], None, 1))
+
+
+class CatalogModels(unittest.TestCase):
+  def write_cache(self, root, entries):
+    home = Path(root)
+    cache = {f"cred{i}": {"stored_at_timestamp": i + 1, "payload": payload} for i, payload in enumerate(entries)}
+    (home / "model_catalog_cache.json").write_text(json.dumps(cache))
+    return home
+
+  def test_only_mistral_publishers_are_declared(self):
+    with tempfile.TemporaryDirectory() as root:
+      home = self.write_cache(root, [{"models": [
+        {"id": "mistral-5-0-flash", "publisher": "mistral", "aliases": ["mistral-5-flash"]},
+        {"id": "zai-glm-5-3", "publisher": "zai", "aliases": ["glm-5-3"]},
+        {"id": "deepseek-v4", "publisher": "deepseek"},
+        {"id": "no-publisher", "aliases": []},
+      ]}])
+      with mock.patch.object(plugin, "vibe_home", return_value=home):
+        self.assertEqual(plugin.catalog_mistral_models(), [("mistral-5-0-flash", ["mistral-5-flash"])])
+
+  def test_the_newest_cache_entry_wins(self):
+    with tempfile.TemporaryDirectory() as root:
+      home = self.write_cache(root, [
+        {"models": [{"id": "old-model", "publisher": "mistral"}]},
+        {"models": [{"id": "new-model", "publisher": "mistral"}]},
+      ])
+      with mock.patch.object(plugin, "vibe_home", return_value=home):
+        self.assertEqual(plugin.catalog_mistral_models(), [("new-model", [])])
+
+  def test_a_missing_cache_declares_nothing(self):
+    with tempfile.TemporaryDirectory() as root:
+      with mock.patch.object(plugin, "vibe_home", return_value=Path(root)):
+        self.assertEqual(plugin.catalog_mistral_models(), [])
+
+
+class ShadowConfig(unittest.TestCase):
+  def test_catalog_models_are_appended(self):
+    text = plugin.shadow_config_text('theme = "x"\n', [("mistral-5-0-flash", ["mistral-5-flash"])])
+    parsed = tomllib.loads(text)
+    self.assertEqual(parsed["theme"], "x")
+    self.assertEqual(parsed["models"]["mistral-5-0-flash"]["provider"], "mistral")
+    self.assertEqual(parsed["models"]["mistral-5-flash"]["name"], "mistral-5-0-flash")
+
+  def test_already_declared_aliases_are_not_duplicated(self):
+    real = '[models."mistral-5-0-flash"]\nalias = "mistral-5-0-flash"\nprovider = "mistral"\n'
+    self.assertEqual(plugin.shadow_config_text(real, [("mistral-5-0-flash", [])]), real)
+
+  def test_an_unparseable_real_config_is_left_alone(self):
+    self.assertIsNone(plugin.shadow_config_text("not [valid toml", [("m", [])]))
+
+  def test_aliases_that_would_break_toml_are_skipped(self):
+    text = plugin.shadow_config_text("", [("mid", ['bad"alias'])])
+    parsed = tomllib.loads(text)
+    self.assertEqual(parsed["models"]["mid"]["name"], "mid")
+    self.assertNotIn('bad"alias', parsed["models"])
+
+
+class StatsOnlyPatch(unittest.TestCase):
+  def test_billing_figures_are_cleared_and_stats_kept(self):
+    stats = {"totalSessions": 3, "limits": [{"label": "x"}], "limitsFetchedAt": 1,
+             "balance": {"remaining": 1.0}, "tierLabel": "Pro"}
+    patch = plugin.stats_only_patch(stats, 999)
+    self.assertEqual(patch["limits"], [])
+    self.assertEqual(patch["limitsFetchedAt"], 999)
+    self.assertNotIn("balance", patch)
+    self.assertEqual(patch["totalSessions"], 3)
+    self.assertEqual(patch["tierLabel"], "Pro")
+
+
+class CollectStats(unittest.TestCase):
+  def test_the_collector_runs_against_the_shadow_home(self):
+    with (
+      mock.patch.object(plugin, "shadow_home", return_value=Path("/shadow")),
+      mock.patch.object(plugin.subprocess, "run") as run,
+    ):
+      run.return_value = subprocess.CompletedProcess([], 0, stdout=b'{"totalSessions": 2}', stderr=b"")
+      self.assertEqual(plugin.collect_stats(), {"totalSessions": 2})
+      self.assertEqual(run.call_args.kwargs["env"]["VIBE_HOME"], "/shadow")
+
+  def test_a_failing_collector_yields_no_stats(self):
+    with (
+      mock.patch.object(plugin, "shadow_home", return_value=Path("/shadow")),
+      mock.patch.object(plugin.subprocess, "run") as run,
+    ):
+      run.return_value = subprocess.CompletedProcess([], 1, stdout=b"", stderr=b"boom")
+      self.assertIsNone(plugin.collect_stats())
+
+  def test_no_shadow_home_means_no_stats_run(self):
+    with mock.patch.object(plugin, "shadow_home", return_value=None):
+      self.assertIsNone(plugin.collect_stats())
 
 
 class ReadBilling(unittest.TestCase):

@@ -4,7 +4,14 @@
 > [jeesondk/omarchy-mistral-plan](https://github.com/jeesondk/omarchy-mistral-plan)
 > adds the plan's **weekly window** as its own row and shares the monthly pools
 > on the panel's **Monthly** row (the API pool rides it as a tick), where
-> upstream shows flat "Vibe"/"API" meters. It keeps its own state in
+> upstream shows flat "Vibe"/"API" meters. It also fixes the panel's **local
+> session stats**: Omarchy's collector attributes a session only when its model
+> alias resolves through `config.toml`, so sessions on models a minimal config
+> never declares (mistral-5-0-flash) counted for no one. The fork runs the same
+> collector against a shadow Vibe home — real logs by symlink, plus a config
+> declaring the Mistral-published models from Vibe's own cached model catalog —
+> and merges the corrected stats into its patch. Your real `~/.vibe/config.toml`
+> is never touched. It keeps its own state in
 > `~/.local/state/omarchy/mistral-plan-fork/`. Only one of the two plugins
 > should be enabled at a time: both patch the same `vibe.json` record.
 
