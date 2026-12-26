@@ -28,6 +28,8 @@ KEY_NAME = "MISTRAL_API_KEY"
 MAX_RESPONSE_BYTES = 64 * 1024
 MAX_AMOUNT = 1_000_000_000
 PLAN_NAME = re.compile(r"[A-Za-z0-9_ -]{1,40}")
+# Internal plan names -> display names (INDIVIDUAL is the chat plan sold as Pro).
+PLAN_NAMES = {"FREE": "Free", "INDIVIDUAL": "Pro", "EDU": "Student", "TEAM": "Team"}
 CURRENCY = re.compile(r"[A-Z]{3}")
 VIBE_HELPER = Path(__file__).resolve().with_name("vibe-billing.py")
 VIBE_HELPER_UNSUPPORTED = 3
@@ -275,10 +277,7 @@ def build_patch(budget, subscription, now_ms):
 
   name = subscription.get("plan_name") if isinstance(subscription, dict) else None
   if isinstance(name, str) and PLAN_NAME.fullmatch(name.strip()):
-    # INDIVIDUAL is the internal name of the chat plan sold as Pro.
-    plan = {"FREE": "Free", "INDIVIDUAL": "Pro", "EDU": "Student", "TEAM": "Team"}.get(
-      name.strip().upper(), name.strip().capitalize()
-    )
+    plan = PLAN_NAMES.get(name.strip().upper(), name.strip().capitalize())
     payg = subscription.get("vibe_payg_enabled") is True or subscription.get("payg_enabled") is True
     patch["tierLabel"] = f"{plan} · PAYG" if payg else plan
   return patch
