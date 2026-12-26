@@ -309,7 +309,6 @@ def forget():
     print(f"mistral-plan: could not refresh the panel: {error}", file=sys.stderr)
 
 
-# --------------------------------------------------------------- local stats
 # Run Omarchy's collector against a shadow Vibe home (real logs by symlink,
 # config declaring the catalog's Mistral models) so sessions on models a
 # minimal config never declares still count. The real config.toml is untouched.
