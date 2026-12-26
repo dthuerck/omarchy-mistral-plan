@@ -4,7 +4,7 @@
        width: parent.width
        implicitHeight: balanceTitle.implicitHeight
  
-+      // Local patch (dthuerck.agents): hover shows the API credit usage in
++      // Optional local patch: hover shows the API credit usage in
 +      // EUR. The balance record carries spent, funded, and currency; small
 +      // amounts get more decimals so tiny usages stay visible.
 +      HoverHandler { id: balanceHover }
@@ -27,7 +27,7 @@
          width: parent.width * root.labelColumnRatio
          anchors.verticalCenter: parent.verticalCenter
 -        text: Commons.I18n.t("agents.balance")
-+        // Local patch (dthuerck.agents): the row shows the API credit.
++        // Optional local patch: the row shows the API credit.
 +        text: "API credit"
          color: root.foreground
          font.family: root.fontFamily
