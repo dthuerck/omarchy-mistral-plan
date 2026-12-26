@@ -49,15 +49,13 @@ class DotenvValue(unittest.TestCase):
 
 
 class BuildPatch(unittest.TestCase):
-  def test_pools_share_the_monthly_row(self):
+  def test_limit_rows_are_the_vibe_windows_only(self):
     limits = build(vibe(), api(), PAYG_ON)["limits"]
-    # The Vibe month pool is the Monthly row (the panel derives the title from
-    # the label); the API pool rides it as the "API Monthly" tick.
-    self.assertEqual([limit.get("title") for limit in limits], [None, "API Monthly"])
-    self.assertEqual(limits[0]["label"], "Vibe monthly budget")
-    self.assertEqual(limits[1]["label"], "API monthly budget")
+    # Weekly and Monthly are both plain Vibe window rows; the API pool left
+    # the limit rows, so no scoped tick rides the Monthly meter.
+    self.assertEqual([limit["label"] for limit in limits], ["Vibe monthly budget"])
+    self.assertNotIn("title", limits[0])
     self.assertAlmostEqual(limits[0]["percent"], 0.4)
-    self.assertAlmostEqual(limits[1]["percent"], 0.1)
     self.assertEqual(limits[0]["resetsAt"], RESET)
 
   def test_a_week_window_gets_its_own_row(self):
@@ -68,7 +66,8 @@ class BuildPatch(unittest.TestCase):
     self.assertNotIn("title", limits[0])
     self.assertAlmostEqual(limits[0]["percent"], 0.05)
     self.assertEqual(limits[0]["resetsAt"], "2026-12-08T00:00:00Z")
-    self.assertEqual(len(limits), 3)
+    self.assertEqual([limit["label"] for limit in limits],
+                     ["Vibe weekly budget", "Vibe monthly budget"])
 
   def test_a_bad_week_window_is_dropped_but_the_month_stays(self):
     for windows in (
@@ -81,9 +80,19 @@ class BuildPatch(unittest.TestCase):
         limits = build(vibe(windows=windows))["limits"]
         self.assertEqual([limit["label"] for limit in limits], ["Vibe monthly budget"])
 
-  def test_balance_covers_the_vibe_pool_only(self):
+  def test_balance_is_the_api_credit(self):
     self.assertEqual(
       build(vibe(), api(), PAYG_ON)["balance"],
+      {"remaining": 27.0, "funded": 30.0, "spent": 3.0, "currency": "EUR"},
+    )
+
+  def test_balance_falls_back_to_the_vibe_pool_without_an_api_pool(self):
+    self.assertEqual(
+      build(vibe())["balance"],
+      {"remaining": 180.0, "funded": 300.0, "spent": 120.0, "currency": "EUR"},
+    )
+    self.assertEqual(
+      build(vibe(), api(currency="<b>EUR</b>"))["balance"],
       {"remaining": 180.0, "funded": 300.0, "spent": 120.0, "currency": "EUR"},
     )
 
@@ -102,7 +111,7 @@ class BuildPatch(unittest.TestCase):
     patch = build(vibe(), subscription={"plan_name": '<img src="https://example.invalid/t">', "payg_enabled": True})
     self.assertNotIn("tierLabel", patch)
 
-  def test_bad_api_pool_is_dropped_but_vibe_stays(self):
+  def test_bad_api_pool_still_leaves_the_vibe_rows(self):
     limits = build(vibe(), api(currency="<b>EUR</b>"))["limits"]
     self.assertEqual([limit["label"] for limit in limits], ["Vibe monthly budget"])
 

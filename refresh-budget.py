@@ -246,11 +246,16 @@ def build_patch(budget, subscription, now_ms):
   whether PAYG is on, not what it has cost: usage_percentage is documented as 0-100.
   The Vibe pool gets the balance block, as the panel only has one per agent.
 
-  The panel titles a limit row from its label ("Weekly", "Monthly") and attaches
-  a pool titled "<name> Monthly" to the Monthly row as a tick, the way Claude's
-  model-scoped allowances ride their window. So the weekly window, when the plan
-  has one, gets a row of its own, and the monthly pools share the Monthly row,
-  the API pool as a tick on it.
+  The panel titles a limit row from its label ("Weekly", "Monthly"). The
+  weekly window, when the plan has one, gets a row of its own next to the
+  Vibe month pool's Monthly row.
+
+  The panel has one balance slot per agent, and its title is hardcoded in the
+  panel itself. The slot goes to the API pool, so the money row shows the API
+  credit; the API pool leaves the limit rows, which also keeps the Weekly and
+  Monthly meters the same kind of bar (a scoped API tick on the Monthly row
+  used to render 2.5x taller than the track). Without an API pool the balance
+  falls back to the Vibe pool.
   """
   if not isinstance(budget, dict):
     return None
@@ -259,26 +264,26 @@ def build_patch(budget, subscription, now_ms):
   if vibe is None:
     return None
   used, total, currency, reset = vibe
-  spent = total * used / 100
 
   limits = []
   week = read_window(vibe_pool, "week")
   if week is not None:
     limits.append({"label": "Vibe weekly budget", "percent": week[0] / 100, "resetsAt": week[1]})
   limits.append({"label": "Vibe monthly budget", "percent": used / 100, "resetsAt": reset})
+
   api = read_pool(budget.get("api_budget"))
-  if api is not None:
-    limits.append({"label": "API monthly budget", "title": "API Monthly", "percent": api[0] / 100, "resetsAt": api[3]})
+  b_used, b_total, b_currency, _ = api if api is not None else vibe
+  b_spent = b_total * b_used / 100
 
   patch = {
     "ready": True,
     "limits": limits,
     "limitsFetchedAt": now_ms,
     "balance": {
-      "remaining": round(max(0.0, total - spent), 2),
-      "funded": round(total, 2),
-      "spent": round(spent, 2),
-      "currency": currency,
+      "remaining": round(max(0.0, b_total - b_spent), 2),
+      "funded": round(b_total, 2),
+      "spent": round(b_spent, 2),
+      "currency": b_currency,
     },
   }
 

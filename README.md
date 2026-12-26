@@ -2,18 +2,26 @@
 
 > **Fork — `dthuerck.mistral-plan`.** This copy of
 > [jeesondk/omarchy-mistral-plan](https://github.com/jeesondk/omarchy-mistral-plan)
-> adds the plan's **weekly window** as its own row and shares the monthly pools
-> on the panel's **Monthly** row (the API pool rides it as a tick), where
-> upstream shows flat "Vibe"/"API" meters. It also fixes the panel's **local
-> session stats**: Omarchy's collector attributes a session only when its model
-> alias resolves through `config.toml`, so sessions on models a minimal config
-> never declares (mistral-5-0-flash) counted for no one. The fork runs the same
-> collector against a shadow Vibe home — real logs by symlink, plus a config
-> declaring the Mistral-published models from Vibe's own cached model catalog —
-> and merges the corrected stats into its patch. Your real `~/.vibe/config.toml`
+> adds the plan's **weekly window** as its own row next to the Vibe month
+> pool's **Monthly** row, and gives the panel's single **balance slot to the
+> API pool**, so the money row shows the API credit (~€12.74/month) instead of
+> the Vibe allowance. Keeping the API pool out of the limit rows also makes
+> the Weekly and Monthly meters identical plain bars (upstream's flat meters,
+> and an earlier fork revision's scoped API tick, rendered differently).
+> It also fixes the panel's **local session stats**: Omarchy's collector
+> attributes a session only when its model alias resolves through
+> `config.toml`, so sessions on models a minimal config never declares
+> (mistral-5-0-flash) counted for no one. The fork runs the same collector
+> against a shadow Vibe home — real logs by symlink, plus a config declaring
+> the Mistral-published models from Vibe's own cached model catalog — and
+> merges the corrected stats into its patch. Your real `~/.vibe/config.toml`
 > is never touched. It keeps its own state in
 > `~/.local/state/omarchy/mistral-plan-fork/`. Only one of the two plugins
 > should be enabled at a time: both patch the same `vibe.json` record.
+>
+> **Known limitation:** the balance row's *title* ("Balance") is hardcoded in
+> the Omarchy agents panel itself (`I18n.t("agents.balance")`), so the record
+> cannot rename it to "API credit" — only the value it shows can be changed.
 
 An [Omarchy](https://omarchy.org) shell plugin that adds your Mistral plan, Vibe
 budget and API budget to the Agents panel, next to Claude Code, OpenRouter and

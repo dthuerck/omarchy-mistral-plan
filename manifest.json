@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "dthuerck.mistral-plan",
   "name": "Mistral plan and spend",
-  "version": "2.4.0",
+  "version": "2.5.0",
   "author": "jeesondk, fork by dthuerck",
   "license": "MIT",
   "description": "Fork of io.github.jeesondk.mistral-plan: shows your Mistral plan, the weekly and monthly Vibe windows, spend, and local session stats in the Agents panel, checking api.mistral.ai every 15 minutes with Mistral Vibe's sign-in.",
