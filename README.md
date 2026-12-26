@@ -22,6 +22,9 @@
 > **Known limitation:** the balance row's *title* ("Balance") is hardcoded in
 > the Omarchy agents panel itself (`I18n.t("agents.balance")`), so the record
 > cannot rename it to "API credit" — only the value it shows can be changed.
+>
+> The plan label follows Omarchy's own collector mapping: the chat plan Mistral
+> internally calls `INDIVIDUAL` is shown as **Pro**, not "Individual".
 
 An [Omarchy](https://omarchy.org) shell plugin that adds your Mistral plan, Vibe
 budget and API budget to the Agents panel, next to Claude Code, OpenRouter and

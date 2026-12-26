@@ -104,6 +104,16 @@ class BuildPatch(unittest.TestCase):
     self.assertEqual(build(vibe(), subscription=PAYG_ON)["tierLabel"], "Team · PAYG")
     self.assertEqual(build(vibe(), subscription=PAYG_OFF)["tierLabel"], "Team")
 
+  def test_the_individual_chat_plan_reads_as_pro(self):
+    # Mistral's internal name for the chat plan sold as Pro, as Omarchy's own
+    # collector maps it from the whoami cache.
+    subscription = {"plan_name": "INDIVIDUAL", "payg_enabled": False, "vibe_payg_enabled": False}
+    self.assertEqual(build(vibe(), subscription=subscription)["tierLabel"], "Pro")
+
+  def test_an_unknown_plan_name_is_capitalized(self):
+    subscription = {"plan_name": "ACME", "payg_enabled": False}
+    self.assertEqual(build(vibe(), subscription=subscription)["tierLabel"], "Acme")
+
   def test_no_subscription_answer_leaves_the_tier_alone(self):
     self.assertNotIn("tierLabel", build(vibe()))
 

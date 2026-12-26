@@ -289,7 +289,11 @@ def build_patch(budget, subscription, now_ms):
 
   name = subscription.get("plan_name") if isinstance(subscription, dict) else None
   if isinstance(name, str) and PLAN_NAME.fullmatch(name.strip()):
-    plan = name.strip().capitalize()
+    # The same plan names Omarchy's own collector maps from Vibe's whoami
+    # cache: the chat plan internally called INDIVIDUAL is sold as Pro.
+    plan = {"FREE": "Free", "INDIVIDUAL": "Pro", "EDU": "Student", "TEAM": "Team"}.get(
+      name.strip().upper(), name.strip().capitalize()
+    )
     payg = subscription.get("vibe_payg_enabled") is True or subscription.get("payg_enabled") is True
     patch["tierLabel"] = f"{plan} · PAYG" if payg else plan
   return patch
